@@ -26,6 +26,21 @@ def _configure_logging() -> None:
     for handler in list(root.handlers):
         root.removeHandler(handler)
 
+    # pre-create the log file with 0o600 so RotatingFileHandler attaches
+    # to an already-restrictive inode rather than briefly leaving it
+    # world-readable at the default umask.
+    if not os.path.exists(LOG_FILE):
+        fd = os.open(
+            LOG_FILE,
+            os.O_WRONLY | os.O_CREAT | os.O_APPEND,
+            0o600,
+        )
+        os.close(fd)
+    try:
+        os.chmod(LOG_FILE, 0o600)
+    except OSError:
+        pass
+
     file_handler = logging.handlers.RotatingFileHandler(
         LOG_FILE, maxBytes=1_000_000, backupCount=3,
     )
@@ -35,11 +50,6 @@ def _configure_logging() -> None:
     stream_handler = logging.StreamHandler(sys.stdout)
     stream_handler.setFormatter(fmt)
     root.addHandler(stream_handler)
-
-    try:
-        os.chmod(LOG_FILE, 0o600)
-    except OSError:
-        pass
 
     # silence third-party libraries that may include tokens or credentials
     # at DEBUG level (URLs with query-string secrets, request bodies, etc.)

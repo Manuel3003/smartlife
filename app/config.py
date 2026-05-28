@@ -56,7 +56,14 @@ class Config:
             )
             self.password = legacy_password
             config_data.pop("password", None)
-            with open(config_filename, "w") as config_file:
+            # open atomically with 0o600 so the rewritten file never has
+            # a default-umask window where another process could read it
+            fd = os.open(
+                config_filename,
+                os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                0o600,
+            )
+            with os.fdopen(fd, "w") as config_file:
                 json.dump(config_data, config_file, indent=4)
             logger.info(
                 "migrated password from %s to system keyring; "

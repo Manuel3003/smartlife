@@ -59,12 +59,22 @@ def _get_or_create_key_file() -> bytes:
     if p.exists():
         return base64.urlsafe_b64decode(p.read_text().strip().encode())
     key = secrets.token_bytes(32)
-    p.write_text(base64.urlsafe_b64encode(key).decode())
-    _chmod_600(p)
+    _secure_write_text(p, base64.urlsafe_b64encode(key).decode())
     return key
 
 
-def _chmod_600(path: Path) -> None:
+def _secure_write_text(path: Path, text: str) -> None:
+    # open with 0o600 atomically — avoids the umask-default window between
+    # write_text() and a subsequent chmod() during which a co-located process
+    # could read the file.
+    fd = os.open(
+        str(path),
+        os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+        0o600,
+    )
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    # if the file already existed with looser perms, tighten now
     try:
         os.chmod(path, 0o600)
     except OSError as exc:
@@ -90,8 +100,7 @@ def save_session(session: Dict[str, Any], last_updated: datetime) -> None:
         "sig": _hmac_hex(key, payload),
     }
     p = Path(SESSION_FILEPATH)
-    p.write_text(json.dumps(wrapper))
-    _chmod_600(p)
+    _secure_write_text(p, json.dumps(wrapper))
 
 
 def load_session() -> Tuple[Dict[str, Any], datetime]:
