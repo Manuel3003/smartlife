@@ -1,4 +1,6 @@
 import logging
+import logging.handlers
+import os
 import sys
 
 from PyQt6.QtGui import QIcon
@@ -6,7 +8,47 @@ from PyQt6.QtWidgets import QApplication
 
 from app.tray import TuyaTray
 
-logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
+LOG_FILE = ".tuya.log"
+
+
+def _configure_logging() -> None:
+    level = (
+        logging.DEBUG
+        if os.environ.get("TUYATRAY_DEBUG")
+        else logging.INFO
+    )
+    fmt = logging.Formatter(
+        "%(asctime)s %(name)s %(levelname)s %(message)s"
+    )
+
+    root = logging.getLogger()
+    root.setLevel(level)
+    for handler in list(root.handlers):
+        root.removeHandler(handler)
+
+    file_handler = logging.handlers.RotatingFileHandler(
+        LOG_FILE, maxBytes=1_000_000, backupCount=3,
+    )
+    file_handler.setFormatter(fmt)
+    root.addHandler(file_handler)
+
+    stream_handler = logging.StreamHandler(sys.stdout)
+    stream_handler.setFormatter(fmt)
+    root.addHandler(stream_handler)
+
+    try:
+        os.chmod(LOG_FILE, 0o600)
+    except OSError:
+        pass
+
+    # silence third-party libraries that may include tokens or credentials
+    # at DEBUG level (URLs with query-string secrets, request bodies, etc.)
+    for noisy in ("tuyapy", "urllib3", "requests"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+_configure_logging()
+
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)

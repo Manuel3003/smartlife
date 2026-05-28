@@ -1,6 +1,7 @@
 PyQt6==6.4.0
 tuyapy==0.1.4
-requests==2.31.0
+requests==2.32.3
+keyring==25.2.1
 
 # development
 black==23.12.1
